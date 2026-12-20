@@ -36,14 +36,17 @@ async def invalid_request(request, exc):
                         status_code=422)
 
 
-# Read allowed frontend URL(s) from environment variable (comma-separated if multiple)
-raw_frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173")
-allowed_origins = [url.strip() for url in raw_frontend_url.split(",") if url.strip()]
+# Keep the stable deployment available alongside additional configured origins.
+allowed_origins = {"https://careerpilot-ai-ashen-six.vercel.app"}
+for url in os.getenv("FRONTEND_URL", "http://localhost:5173").split(","):
+    origin = url.strip().rstrip("/")
+    if origin.startswith(("https://", "http://")):
+        allowed_origins.add(origin)
 
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=sorted(allowed_origins),
     allow_credentials=False,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],

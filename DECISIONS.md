@@ -60,3 +60,7 @@ Select local MiniLM over BGE for the initial release based on the wider margin i
 Do not store reports or change the database schema for this release. Provide evidence and a scoring explanation before any follow-up action. Saved jobs, targeted interview generation and learning plans are outside Release 1.
 
 Browser verification exposed duplicate weighting when a responsibility also introduced a technology. The local parser now keeps a duty in the responsibilities category alone unless it explicitly signals a skill requirement or preference. A separate skills list still counts. Recognize RESTful web services as an alias of REST APIs.
+
+## Allow the CareerPilot production frontend
+
+The Render API rejected login preflights from the production Vercel alias. Allow https://careerpilot-ai-ashen-six.vercel.app explicitly alongside comma-separated FRONTEND_URL entries. Keep localhost as the development default and reject unrelated Vercel deployments. Update the alias if the production domain changes.

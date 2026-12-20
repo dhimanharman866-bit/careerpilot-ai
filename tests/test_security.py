@@ -232,8 +232,20 @@ class Security(unittest.TestCase):
         self.assertEqual(client.get("/me", headers={"Authorization": "Bearer " + login.json()["access_token"]}).status_code, 200)
 
     def test_cors(self):
-        response = client.get("/", headers={"Origin": "https://unknown.vercel.app"})
-        self.assertNotIn("access-control-allow-origin", response.headers)
+        for origin in ("https://careerpilot-ai-ashen-six.vercel.app", "https://test.example",
+                       "https://unknown.vercel.app"):
+            with self.subTest(origin=origin):
+                preflight = client.options("/login", headers={
+                    "Origin": origin,
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "content-type,authorization",
+                })
+                actual = client.get("/", headers={"Origin": origin})
+                allowed = origin != "https://unknown.vercel.app"
+                self.assertEqual(preflight.status_code, 200 if allowed else 400)
+                for response in (preflight, actual):
+                    self.assertEqual(response.headers.get("access-control-allow-origin"),
+                                     origin if allowed else None)
 
     def test_migration(self):
         config = Config("alembic.ini")
