@@ -1,3 +1,4 @@
+from app.ai.contracts import checked, guarded_prompt, Evaluation
 import os
 
 from dotenv import load_dotenv
@@ -9,6 +10,7 @@ from langchain_core.output_parsers import JsonOutputParser
 load_dotenv()
 
 llm =ChatGroq(
+    timeout=45, max_retries=1, max_tokens=4096,
     model="openai/gpt-oss-120b",
     groq_api_key=os.getenv("GROQ_API_KEY"),
     temperature=0.3
@@ -46,7 +48,8 @@ prompt=PromptTemplate(
     """
 )
 
-chain=prompt|llm|parser
+chain = guarded_prompt(prompt) | llm|parser
+@checked(Evaluation)
 def evaluate_answer(question:str,answer:str):
     response=chain.invoke({
         "question":question,

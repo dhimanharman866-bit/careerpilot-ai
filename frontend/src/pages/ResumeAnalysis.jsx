@@ -6,27 +6,31 @@ import {
   FiCode,
   FiZap
 } from "react-icons/fi";
+import { Link } from "react-router-dom";
 import api from "../services/api";
 
 const ResumeAnalysis = () => {
+  const [failed, setFailed] = useState(false);
   const [analysis, setAnalysis] = useState(null);
 
-  const fetchAnalysis = async () => {
-    const token = localStorage.getItem("token");
-    try {
-      const response = await api.get("/resume/latest-analysis", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setAnalysis(response.data);
-    } catch (error) {
-      console.log(error);
-    }
-  };
-
   useEffect(() => {
+    let active = true;
+    const fetchAnalysis = async () => {
+      try {
+        const response = await api.get("/resume/latest-analysis");
+        if (active) setAnalysis(response.data);
+      } catch {
+        if (!active) return;
+        setFailed(true);
+      }
+    };
     fetchAnalysis();
+    return () => { active = false; };
   }, []);
 
+
+
+  if (failed) return <div className="waiting"><h1>Resume analysis</h1><p>No analysis available. Try uploading a readable PDF.</p><Link className="primary" to="/resume-upload">Upload resume</Link></div>;
   if (!analysis) {
     return (
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center">

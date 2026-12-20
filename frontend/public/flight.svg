@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 510" preserveAspectRatio="none" fill="none">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#2348bd"/><stop offset=".5" stop-color="#658ffe"/><stop offset="1" stop-color="#ffdbb8"/></linearGradient>
+ <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fff6c5"/><stop offset="1" stop-color="#ffb986"/></linearGradient>
+ <pattern id="lines" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(26)"><path stroke="white" opacity=".14" d="M0 0V6"/></pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0h720v510H0z"/>
+<circle cx="500" cy="302" r="120" fill="url(#sun)"/>
+<g fill="#fff" opacity=".6"><path d="M-20 220h271q-17-11-47-10-24-38-66-23-41-65-99-9-37-5-59 12Z"/><path d="M510 265h240v-58q-55-19-88 19-40-10-63 20-57 3-89 19Z"/></g>
+<path d="M0 303 98 274 156 293 215 264 331 329 408 296 456 312 567 262 720 317V510H0" fill="#879bdf"/>
+<path d="M0 381 150 336 244 352 373 268 499 347 567 335 720 363V510H0" fill="#546fd1"/>
+<path d="m373 268-28 61-58 54 106-42 106 6Z" fill="#b1bef4"/>
+<path d="M0 258 80 304 134 315 382 439 540 394 648 337 720 323V510H0" fill="#2a4eba"/>
+<path d="M0 258 80 304 134 315 382 439 0 510Z" fill="url(#lines)"/>
+<path d="m720 259-92 57-44 5-154 79-95 22-132 88h517" fill="#193889"/>
+<path d="m720 259-92 57-44 5-154 79-95 22-132 88 305-94 115-53Z" fill="#3658bf"/>
+<path d="M0 342 124 368 277 435 420 455 720 384V510H0" fill="#10285e"/>
+<path stroke="white" opacity=".86" stroke-width="2.3" stroke-dasharray="7 9" stroke-linecap="round" d="M-10 342C198 398 352 131 223 142 114 151 197 332 406 150"/>
+<g transform="translate(380 45) rotate(7 108 60)"><path fill="#fff" d="M0 82 217 0 105 163 79 103Z"/><path fill="#b6caff" d="m79 103 138-103L60 96l-3 50Z"/><path fill="#86a5f6" d="m57 146 22-43 9 21Z"/></g>
+<g fill="#fff"><path id="star" d="M0-10 2-2 10 0 2 2 0 10-2 2-10 0-2-2Z" transform="translate(348 74)"/><path d="m628 115 2 10 10 2-10 2-2 10-2-10-10-2 10-2ZM127 65l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z"/></g></svg>

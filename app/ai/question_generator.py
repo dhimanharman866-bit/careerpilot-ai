@@ -1,3 +1,4 @@
+from app.ai.contracts import checked, guarded_prompt, Questions
 import os 
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
@@ -7,6 +8,7 @@ from langchain_core.output_parsers import JsonOutputParser
 load_dotenv()
 
 llm=ChatGroq(
+    timeout=45, max_retries=1, max_tokens=4096,
     model="openai/gpt-oss-120b",
     groq_api_key=os.getenv("GROQ_API_KEY"),
     temperature=0.4
@@ -72,9 +74,10 @@ prompt = PromptTemplate(
     """
 )
 
-chain=prompt|llm|parser
+chain = guarded_prompt(prompt) | llm|parser
 
 
+@checked(Questions)
 def generate_questions(skills:list,projects:list,target_role:str,difficulty:str="medium"):
     response=chain.invoke(
         {

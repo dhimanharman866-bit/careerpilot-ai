@@ -1,21 +1,16 @@
 import Sidebar from "../components/Sidebar";
 import Navbar from "../components/Navbar";
-import { useState } from "react";
+import { useRef } from "react";
 
-const DashboardLayout = ({children})=>{
-    const [isSidebarOpen,setIsSidebarOpen]=useState(true);
-    return (
-        <div className="flex bg-black min-h-screen">
-            {isSidebarOpen && (
-                <Sidebar isOpen={isSidebarOpen} />
-            )}
-            <div className="flex-1 transitiono-all duration-300">
-                <Navbar isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen}/>
-                <div className="p-6">
-                    {children}
-                </div>
-            </div>
-        </div>
-    );
-};
-export default DashboardLayout;
+export default function DashboardLayout({ children }) {
+  const drawer = useRef(null);
+  const close = () => drawer.current.close();
+  return <div className="workspace">
+    <div className="desktop"><Sidebar /></div>
+    <Navbar open={() => drawer.current.showModal()} />
+    <dialog ref={drawer} aria-label="Navigation" onClick={event => { if (event.target === drawer.current) close(); }}>
+      <Sidebar close={close}/>
+    </dialog>
+    <main>{children}</main>
+  </div>;
+}

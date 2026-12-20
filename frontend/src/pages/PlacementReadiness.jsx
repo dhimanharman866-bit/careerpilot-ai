@@ -15,24 +15,24 @@ const PlacementReadiness = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+
   useEffect(() => {
+    let active = true;
+    const fetchReport = async () => {
+      try {
+        const response = await api.get("/placement/readiness");
+        if (active) setReport(response.data);
+      } catch {
+        if (!active) return;
+        setError("Failed to load placement report.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
     fetchReport();
+    return () => { active = false; };
   }, []);
 
-  const fetchReport = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      const response = await api.get("/placement/readiness", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setReport(response.data);
-    } catch (err) {
-      console.error(err);
-      setError("Failed to load placement report.");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const badgeColor = () => {
     if (!report) return "";

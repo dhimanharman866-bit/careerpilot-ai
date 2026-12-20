@@ -4,25 +4,27 @@ import api from "../services/api";
 
 const InterviewSummary = () => {
   const { sessionId } = useParams();
+  const [error, setError] = useState("");
   const [report, setReport] = useState(null);
 
-  const fetchReport = async () => {
-    const token = localStorage.getItem("token");
-    try {
-      const response = await api.get(`/interview/report/${sessionId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setReport(response.data);
-    } catch (error) {
-      console.log(error);
-      alert("Failed to load interview report.");
-    }
-  };
-
   useEffect(() => {
+    let active = true;
+    const fetchReport = async () => {
+      try {
+        const response = await api.get(`/interview/report/${sessionId}`);
+        if (active) setReport(response.data);
+      } catch {
+        if (!active) return;
+        setError("Failed to load interview report.");
+      }
+    };
     fetchReport();
-  }, []);
+    return () => { active = false; };
+  }, [sessionId]);
 
+
+
+  if (error) return <p role="alert" className="notice">{error}</p>;
   if (!report) {
     return (
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center">

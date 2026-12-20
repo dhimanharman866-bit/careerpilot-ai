@@ -1,28 +1,40 @@
 import subprocess
+import wave
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 import imageio_ffmpeg
+from fastapi import HTTPException, UploadFile
+
+from app.ai.speech_to_text import transcribe_audio
 
 
-def extract_audio(video_path: str, audio_path: str):
-    """
-    Extract audio from a video file using the ffmpeg binary
-    bundled with imageio-ffmpeg (no system ffmpeg required).
-    Output: 16 kHz mono WAV — optimal for Whisper transcription.
-    """
-    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-    result = subprocess.run(
-        [
-            ffmpeg_exe,
-            "-y",                  # overwrite output without asking
-            "-i", video_path,      # input video
-            "-vn",                 # drop video stream
-            "-acodec", "pcm_s16le",# raw PCM 16-bit — widest WAV compatibility
-            "-ar", "16000",        # 16 kHz sample rate (Whisper's native rate)
-            "-ac", "1",            # mono
-            audio_path,            # output audio file
-        ],
-        capture_output=True,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"ffmpeg audio extraction failed:\n{result.stderr.decode(errors='replace')}"
-        )
+def transcribe_upload(upload: UploadFile, video=False):
+    limit = (50 if video else 10) * 1024 * 1024
+    with TemporaryDirectory() as directory:
+        source = Path(directory) / "recording"
+        audio = Path(directory) / "speech.wav"
+        with source.open("wb") as output:
+            while chunk := upload.file.read(65536):
+                if output.tell() + len(chunk) > limit:
+                    raise HTTPException(413, "Recording too large")
+                output.write(chunk)
+        # Force local media demuxers and decode only one bounded audio stream.
+        try:
+            subprocess.run([
+                imageio_ffmpeg.get_ffmpeg_exe(), "-nostdin", "-protocol_whitelist", "file",
+                "-format_whitelist", "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,wav,mp3,ogg",
+                "-i", str(source), "-map", "0:a:0", "-t", "181", "-ar", "16000",
+                "-ac", "1", "-c:a", "pcm_s16le", str(audio)
+            ], check=True, timeout=60, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            raise HTTPException(422, "Recording took too long to process")
+        except subprocess.CalledProcessError:
+            raise HTTPException(422, "Invalid recording or missing audio")
+        with wave.open(str(audio)) as stream:
+            if not 0 < stream.getnframes() <= 180 * 16000:
+                raise HTTPException(422, "Record up to three minutes of audio")
+        transcript = transcribe_audio(str(audio)).strip()
+        if not transcript or len(transcript) > 12000:
+            raise HTTPException(422, "Please record a clear, shorter answer")
+        return transcript

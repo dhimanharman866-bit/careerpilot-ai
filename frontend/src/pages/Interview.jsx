@@ -1,61 +1,71 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import api from "../services/api";
 import { useNavigate } from "react-router-dom";
 
 const Interview = () => {
   const { sessionId } = useParams();
+  const adaptive = useLocation().state?.adaptive === true;
   const navigate = useNavigate();
+  const [error, setError] = useState("");
   const [interview, setInterview] = useState(null);
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answer, setAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchInterview = async () => {
-    const token = localStorage.getItem("token");
-    try {
-      const response = await api.get(`/interview/session/${sessionId}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setInterview(response.data);
-    } catch (error) {
-      console.log(error);
-      alert("Failed to load interview.");
-    }
-  };
-
   useEffect(() => {
+    let active = true;
+    const fetchInterview = async () => {
+      try {
+        const response = await api.get(`/interview/session/${sessionId}`);
+        if (!active) return;
+        const index = response.data.questions.findIndex((q) => !q.answered);
+        if (index < 0) return navigate(`/interview-summary/${sessionId}`);
+        setCurrentQuestion(index);
+        setInterview(response.data);
+      } catch {
+        if (!active) return;
+        setError("Failed to load interview.");
+      }
+    };
     fetchInterview();
-  }, []);
+    return () => { active = false; };
+  }, [sessionId, navigate]);
+
+
 
   const handleSubmit = async () => {
     if (!answer.trim()) {
-      alert("Please enter an answer.");
+      setError("Please enter an answer.");
       return;
     }
-    const token = localStorage.getItem("token");
+    setError("");
     setSubmitting(true);
     try {
       const current = interview.questions[currentQuestion];
-      await api.post(
-        "/interview/answer",
-        { question_id: current.id, answer: answer },
-        { headers: { Authorization: `Bearer ${token}` } }
+      const followUp = adaptive && currentQuestion < 9;
+      const { data } = await api.post(
+        followUp ? "/interview/adaptive-answer" : "/interview/answer",
+        { question_id: current.id, answer: answer }
       );
-      if (currentQuestion < interview.questions.length - 1) {
+      if (followUp) {
+        const next = { id: data.next_question_id, question: data.next_question, difficulty: data.difficulty };
+        setInterview((prev) => ({ ...prev, questions: [...prev.questions, next] }));
+      }
+      if (followUp || currentQuestion < interview.questions.length - 1) {
         setCurrentQuestion((prev) => prev + 1);
         setAnswer("");
       } else {
         navigate(`/interview-summary/${sessionId}`);
       }
-    } catch (error) {
-      console.log(error);
-      alert("Failed to submit answer.");
+    } catch {
+      setError("Failed to submit answer.");
     } finally {
       setSubmitting(false);
     }
   };
 
+  if (!interview && error) return <p className="notice" role="alert">{error}</p>;
   if (!interview) {
     return (
       <div className="min-h-screen bg-zinc-950 flex items-center justify-center">
@@ -70,7 +80,7 @@ const Interview = () => {
     );
   }
 
-  const total = interview.questions.length;
+  const total = adaptive ? 10 : interview.questions.length;
   const current = interview.questions[currentQuestion];
   const difficultyStyle = {
     easy:   "text-emerald-400 bg-emerald-950 border-emerald-800",
@@ -129,7 +139,8 @@ const Interview = () => {
           <label className="text-xs text-zinc-500 uppercase tracking-widest font-semibold block mb-3">
             Your Answer
           </label>
-          <textarea
+          {error && <p role="alert" className="notice">{error}</p>}
+        <textarea
             rows="7"
             placeholder="Type your answer here…"
             className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors resize-none"

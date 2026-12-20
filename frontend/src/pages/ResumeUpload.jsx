@@ -5,29 +5,35 @@ import { useNavigate } from "react-router-dom";
 
 const ResumeUpload = () => {
   const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  function choose(next) {
+    if (!next || busy) return;
+    const valid = next.type === "application/pdf" && next.size <= 5 * 1024 * 1024;
+    setError(valid ? "" : "Choose a PDF up to 5 MB.");
+    setFile(valid ? next : null);
+  }
   const navigate = useNavigate();
 
   const handleUpload = async () => {
     if (!file) {
-      alert("Please select a PDF first.");
+      setError("Please select a PDF first.");
       return;
     }
+    if (!window.confirm("Your resume text will be stored and sent to Groq for analysis. Continue?")) return;
+    setError("");
+    setBusy(true);
     const formData = new FormData();
     formData.append("file", file);
-    const token = localStorage.getItem("token");
     try {
-      const response = await api.post("/resume/upload", formData, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      console.log(response.data);
+      const response = await api.post("/resume/upload", formData);
       const resumeId = response.data.resume_id;
-      await api.post(`/resume/analyze/${resumeId}`, {}, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      await api.post(`/resume/analyze/${resumeId}`, {});
       navigate("/resume-analysis");
-    } catch (error) {
-      console.log(error);
-      alert("Upload Failed");
+    } catch (err) {
+      setError(err.response?.data?.detail || "Upload failed. Please try again.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -51,6 +57,8 @@ const ResumeUpload = () => {
           {/* Drop zone */}
           <label
             htmlFor="resume"
+            onDragOver={event => event.preventDefault()}
+            onDrop={event => {event.preventDefault(); choose(event.dataTransfer.files[0]);}}
             className="flex flex-col items-center justify-center border-2 border-dashed border-zinc-700 rounded-xl h-60 cursor-pointer hover:border-zinc-500 transition-colors duration-150 group"
           >
             <FiUploadCloud
@@ -60,13 +68,14 @@ const ResumeUpload = () => {
             <p className="text-sm font-medium text-zinc-300">
               Drag &amp; drop your resume
             </p>
-            <p className="text-xs text-zinc-600 mt-1">or click to browse — PDF only</p>
+            <p className="text-xs text-zinc-600 mt-1">Browse files · PDF up to 5 MB · 20 pages</p>
             <input
               id="resume"
               type="file"
               accept=".pdf"
-              hidden
-              onChange={(e) => setFile(e.target.files[0])}
+              className="sr-only"
+              disabled={busy}
+              onChange={(e) => choose(e.target.files[0])}
             />
           </label>
 
@@ -85,13 +94,13 @@ const ResumeUpload = () => {
             </div>
           </div>
 
-          {/* Upload button */}
+          {error && <p role="alert" className="notice">{error}</p>}
           <button
             className="w-full py-3.5 rounded-xl bg-white text-zinc-900 font-semibold text-sm hover:bg-zinc-100 transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed"
             onClick={handleUpload}
-            disabled={!file}
+            disabled={!file || busy}
           >
-            Upload &amp; Analyse Resume
+            {busy ? "Analyzing your resume…" : "Upload and analyze"}
           </button>
 
         </div>

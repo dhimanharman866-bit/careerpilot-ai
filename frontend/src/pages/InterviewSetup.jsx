@@ -1,121 +1,59 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight, FileCheck2 } from "lucide-react";
 import api from "../services/api";
-import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 
-const InterviewSetup = () => {
-  const [targetRole, setTargetRole] = useState("");
-  const [adaptive, setAdaptive] = useState(false);
+export default function InterviewSetup() {
   const navigate = useNavigate();
-
-  const handleStartInterview = async () => {
-    const token = localStorage.getItem("token");
-    try {
-      const analysisResponse = await api.get("/resume/latest-analysis", {
-        headers: { Authorization: `Bearer ${token}` },
+  const [analysis, setAnalysis] = useState();
+  const [adaptive, setAdaptive] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get("/resume/latest-analysis", { signal: controller.signal })
+      .then(({ data }) => setAnalysis(data))
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        setAnalysis(null);
+        if (error.response?.status !== 404) setMessage("Unable to check your resume. Try again later.");
       });
-      const analysisId = analysisResponse.data.analysis_id;
-      const interviewResponse = await api.post(
-        `/interview/generate-question/${analysisId}`,
-        { target_role: targetRole, adaptive: adaptive },
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      navigate(`/interview/${interviewResponse.data.session_id}`);
+    return () => controller.abort();
+  }, []);
+  async function start(event) {
+    event.preventDefault();
+    const role = new FormData(event.currentTarget).get("role").trim();
+    if (!role) return setMessage("Enter a target role.");
+    setBusy(true);
+    setMessage("");
+    try {
+      const { data } = await api.post("/interview/generate-question/" + analysis.analysis_id,
+        { target_role: role, adaptive });
+      navigate("/interview/" + data.session_id, { state: { adaptive } });
     } catch (error) {
-      console.log(error);
-      alert("Unable to start Interview");
+      setMessage(error.response?.data?.detail || "Unable to generate questions. Try again.");
+      setBusy(false);
     }
-  };
-
-  return (
-    <div className="min-h-screen bg-zinc-950 text-white">
-      <div className="max-w-2xl mx-auto px-4 py-10 flex flex-col gap-6">
-
-        {/* Header */}
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">
-            AI Mock Interview
-          </h1>
-          <p className="text-sm text-zinc-500 mt-1">
-            Configure your interview before getting started.
-          </p>
-        </div>
-
-        {/* Resume status */}
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl px-5 py-4 flex items-center gap-3">
-          <span className="text-emerald-500 shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-4 h-4">
-              <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z" clipRule="evenodd" />
-            </svg>
-          </span>
-          <div>
-            <p className="text-sm font-medium text-white">Resume Ready</p>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              AI will generate personalized questions using your resume, projects, and skills.
-            </p>
-          </div>
-        </div>
-
-        {/* Setup form */}
-        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl px-6 py-6 flex flex-col gap-6">
-
-          {/* Target Role */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">
-              Target Role
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Backend Developer"
-              value={targetRole}
-              onChange={(e) => setTargetRole(e.target.value)}
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-zinc-600 transition-colors"
-            />
-          </div>
-
-          {/* Adaptive */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">
-              Adaptive Difficulty
-            </label>
-            <select
-              value={adaptive}
-              onChange={(e) => setAdaptive(e.target.value)}
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-zinc-600 transition-colors appearance-none"
-            >
-              <option>Yes</option>
-              <option>No</option>
-            </select>
-          </div>
-
-          {/* Interview Type (commented out in original — preserved) */}
-          {/* <div className="flex flex-col gap-1.5">
-            <label className="text-xs text-zinc-500 uppercase tracking-widest font-semibold">
-              Interview Type
-            </label>
-            <select
-              value={interviewType}
-              onChange={(e) => setInterviewType(e.target.value)}
-              className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-zinc-600 transition-colors"
-            >
-              <option>Technical</option>
-              <option>HR</option>
-              <option>Mixed</option>
-            </select>
-          </div> */}
-
-          <button
-            className="w-full py-3.5 rounded-xl bg-white text-zinc-900 font-semibold text-sm hover:bg-zinc-100 transition-colors duration-150 mt-1"
-            onClick={handleStartInterview}
-          >
-            Start Interview
-          </button>
-
-        </div>
-
-      </div>
-    </div>
-  );
-};
-
-export default InterviewSetup;
+  }
+  return <div className="max-w-2xl mx-auto">
+    <h1>Text interview</h1>
+    <p className="mt-2 text-zinc-500">Practice written answers to questions based on your resume.</p>
+    <form className="stack bg-zinc-900 p-6" onSubmit={start}>
+      {analysis ? <>
+        <div className="flex items-center gap-3 text-sm"><FileCheck2 color="#067459"/>Using your latest resume<Link className="ml-auto text-blue-700" to="/resume-analysis">Review</Link></div>
+        <label>Target role<input name="role" required maxLength={150} placeholder="e.g. Backend developer"/></label>
+        <fieldset><legend className="font-semibold text-sm mb-2">Question difficulty</legend>
+          {[["Standard", "Practice with a set of medium questions."], ["Adaptive", "Answers determine the difficulty of the next question."]].map(([title, hint], index) =>
+            <label className="flex gap-3 items-start p-4 border border-zinc-800 rounded-xl mb-2 cursor-pointer has-checked:bg-blue-50 has-checked:border-blue-500" key={title}>
+              <input type="radio" name="mode" checked={adaptive === Boolean(index)} onChange={() => setAdaptive(Boolean(index))}/>
+              <span>{title}<span className="block text-zinc-500 font-normal">{hint}</span></span>
+            </label>)}
+        </fieldset>
+        <button className="primary" disabled={busy}>{busy ? "Preparing questions…" : "Start interview"}<ArrowRight size={18}/></button>
+      </> : analysis === undefined ? <p>Checking your resume…</p> : !message && <>
+        <p>Upload your resume to generate questions for your role.</p><Link className="primary" to="/resume-upload">Upload resume</Link>
+      </>}
+      {message && <p role="alert" className="notice">{message}</p>}
+    </form>
+  </div>;
+}

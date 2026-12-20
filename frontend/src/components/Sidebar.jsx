@@ -1,78 +1,23 @@
-import { useNavigate,useLocation } from "react-router-dom";
+import { NavLink } from "react-router-dom";
+import { BriefcaseBusiness, LayoutGrid, FileUp, FileSearch, Keyboard, Mic, Video, History, ChartNoAxesCombined, X, LogOut } from "lucide-react";
+import Brand from "./Brand";
+import { signOut } from "../services/api";
 
-const Sidebar=({isOpen})=>{
-    const navigate=useNavigate();
-    const location=useLocation();
-    const menuItems=[
-        {
-            title:"Dashboard",
-            path:"/dashboard"
-        },
-        {
-            title:"Resume",
-            path:"/resume-upload"
-        },
-        {
-            title:"Interviews",
-            path:"/interview"
-        },
-        {
-            title:"Voice Interview",
-            path:"/voice-interview"
-        },
-        {
-            title:"Video Interview",
-            path:"/video-interview"
-        },
-        {
-        title: "Placement Readiness",
-        path: "/placement"
-        },
-        {
-        title: "History",
-        path: "/history"
-        }
-    ]
-    return (
-        <div className={`
-        ${isOpen ? "w-64" : "w-0"}
-        overflow-hidden
-        transition-all
-        duration-300
-        bg-zinc-950
-        border-r
-        border-zinc-800
-        min-h-screen
-        p-6`}>
-            {/* Logo */}
-            <div className="mb-10">
-                <h1 className="text-white text-2xl font-bold">
-                    CareerPilot
-                </h1>
+const groups = [
+  ["Workspace", [["Overview", "/dashboard", LayoutGrid], ["Upload resume", "/resume-upload", FileUp], ["Resume analysis", "/resume-analysis", FileSearch], ["Job match", "/job-match", BriefcaseBusiness]]],
+  ["Practice", [["Text interview", "/interview", Keyboard], ["Voice interview", "/voice-interview", Mic], ["Video interview", "/video-interview", Video]]],
+  ["Progress", [["History", "/history", History], ["Readiness", "/placement", ChartNoAxesCombined]]],
+];
 
-                <p className="text-zinc-400 text-sm">
-                    AI Career Coach
-                </p>
-            </div>
-
-            <div className="flex flex-col gap-4">
-                {menuItems.map((item)=>(
-                    <button key={item.path} onClick={()=>navigate(item.path)} className={
-                        `
-                        text-left px-4 px-3 rounded-lg transition-all duration-200
-                        ${
-                            location.pathname===item.path
-                            ?"bg-purple-600 text-white"
-                            :"text-zinc-300 hover:bg-zinc-800 hover:text-white"
-                        }
-                    `}
-                    >
-                        {item.title}
-                    </button>
-                ))}
-            </div>
-        </div>
-    );
-};
-
-export default Sidebar;
+export default function Sidebar({ close }) {
+  return <aside className="rail">
+    <div className="row"><Brand /><button className="mobile" onClick={close} aria-label="Close menu"><X /></button></div>
+    <nav aria-label="Workspace">
+      {groups.map(([title, items]) => <section key={title}>
+        <h2>{title}</h2>
+        {items.map(([label, path, Icon]) => <NavLink key={path} to={path} onClick={close}><Icon size={18}/>{label}</NavLink>)}
+      </section>)}
+    </nav>
+    <button className="logout" onClick={signOut}><LogOut size={18}/>Sign out</button>
+  </aside>;
+}

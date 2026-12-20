@@ -1,3 +1,4 @@
+import RecordingSetup from "../components/RecordingSetup";
 import { useState, useRef, useEffect } from "react";
 import api from "../services/api";
 
@@ -37,7 +38,6 @@ function scoreRingColor(score) {
 // ─────────────────────────────────────────────────────────────────────────
 export default function VoiceInterview() {
   // ── Interview session state ──────────────────────────────────────────────
-  const [sessionId,        setSessionId]        = useState(null);
   const [question,         setQuestion]         = useState("");
   const [questionId,       setQuestionId]       = useState(null);
   const [difficulty,       setDifficulty]       = useState("");
@@ -70,9 +70,17 @@ export default function VoiceInterview() {
   const streamRef        = useRef(null);
 
   // ── Timer helpers ────────────────────────────────────────────────────────
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
   useEffect(() => {
     if (recording) {
-      setElapsed(0);
       timerRef.current = setInterval(() => setElapsed((s) => s + 1), 1000);
     } else {
       clearInterval(timerRef.current);
@@ -88,23 +96,18 @@ export default function VoiceInterview() {
     setLoadingQuestion(true);
     setError("");
 
-    const token = localStorage.getItem("token");
 
     try {
-      const analysisResponse = await api.get("/resume/latest-analysis", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const analysisResponse = await api.get("/resume/latest-analysis");
       const analysisId = analysisResponse.data.analysis_id;
 
       const interviewResponse = await api.post(
         `/interview/generate-question/${analysisId}`,
-        { target_role: targetRole.trim() || "Software Engineer", adaptive: true },
-        { headers: { Authorization: `Bearer ${token}` } }
+        { target_role: targetRole.trim() || "Software Engineer", adaptive: true }
       );
 
       const data = interviewResponse.data;
 
-      setSessionId(data.session_id);
       setQuestionId(data.question_id);
       setQuestion(data.question);
       setDifficulty(data.difficulty ?? "medium");
@@ -137,7 +140,12 @@ export default function VoiceInterview() {
     setImprovements("");
 
     try {
+      if (!window.confirm("Record up to 3 minutes (10 MiB). Audio goes to Groq for transcription and grading. Your transcript and feedback are saved. Continue?")) return;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mounted.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
 
       const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
@@ -148,9 +156,15 @@ export default function VoiceInterview() {
         if (event.data.size > 0) audioChunksRef.current.push(event.data);
       };
 
+      setElapsed(0);
       recorder.start(250);
+      const cutoff = setTimeout(() => {
+        if (recorder.state === "recording") stopRecording();
+      }, 179000);
+      recorder.addEventListener("stop", () => clearTimeout(cutoff), { once: true });
       setRecording(true);
-    } catch (err) {
+    } catch {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
       setError(
         "Microphone access was denied. Please allow microphone access in your browser and try again."
       );
@@ -184,20 +198,13 @@ export default function VoiceInterview() {
     setLoadingAnswer(true);
     setError("");
 
-    const token = localStorage.getItem("token");
     const formData = new FormData();
     formData.append("audio_file", blob, "answer.webm");
 
     try {
       const res = await api.post(
         `/interview/adaptive-voice-answer?question_id=${questionId}`,
-        formData,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "multipart/form-data",
-          },
-        }
+        formData
       );
 
       const data = res.data;
@@ -227,7 +234,7 @@ export default function VoiceInterview() {
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-zinc-950 text-white">
-      <div className="max-w-3xl mx-auto px-4 py-10 flex flex-col gap-6">
+      <div className={`mx-auto px-4 py-10 flex flex-col gap-6 ${interviewStarted ? "max-w-3xl" : "max-w-2xl"}`}>
 
         {/* ── Page header ─────────────────────────────────────────────── */}
         <div className="flex items-start justify-between gap-4">
@@ -264,116 +271,9 @@ export default function VoiceInterview() {
         )}
 
         {/* ── Pre-interview empty state ─────────────────────────────────── */}
-        {!interviewStarted && (
-          <div className="flex flex-col items-center gap-8 py-10">
-            {/* AI Interviewer card (static, pre-interview) */}
-            <div className="flex flex-col items-center gap-4">
-              {/* Avatar */}
-              <div className="relative">
-                <div className="w-20 h-20 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    className="w-9 h-9 text-zinc-400"
-                  >
-                    <circle cx="12" cy="8" r="4" />
-                    <path d="M6 20c0-3.314 2.686-6 6-6s6 2.686 6 6" />
-                  </svg>
-                </div>
-              </div>
+        {!interviewStarted && <RecordingSetup role={targetRole} setRole={setTargetRole}
+          start={loadFirstQuestion} busy={loadingQuestion} />}
 
-              <div className="text-center">
-                <p className="text-base font-semibold text-white">Alex</p>
-                <p className="text-sm text-zinc-500">Senior Software Engineer</p>
-                <p className="text-xs text-zinc-600 mt-1">AI Interviewer</p>
-              </div>
-            </div>
-
-            <div className="text-center max-w-sm">
-              <p className="text-sm text-zinc-400 leading-relaxed">
-                When you're ready, click the button below. Alex will ask you a
-                question tailored to your resume. Answer by recording your voice.
-              </p>
-            </div>
-
-            {/* ── Target role selector ── */}
-            <div className="w-full max-w-sm flex flex-col gap-3">
-              <label
-                htmlFor="target-role"
-                className="text-xs text-zinc-500 uppercase tracking-widest font-semibold text-center"
-              >
-                Target Role
-              </label>
-              <input
-                id="target-role"
-                type="text"
-                value={targetRole}
-                onChange={(e) => setTargetRole(e.target.value)}
-                placeholder="e.g. ML Engineer, Frontend Developer…"
-                className="
-                  w-full bg-zinc-900 border border-zinc-700 rounded-xl
-                  px-4 py-3 text-sm text-white placeholder-zinc-600
-                  focus:outline-none focus:border-zinc-500
-                  transition-colors duration-150
-                "
-              />
-              {/* Quick-pick chips */}
-              <div className="flex flex-wrap justify-center gap-2">
-                {[
-                  "ML Engineer",
-                  "Frontend Developer",
-                  "Backend Engineer",
-                  "Full Stack Developer",
-                  "Data Scientist",
-                  "Product Manager",
-                ].map((role) => (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => setTargetRole(role)}
-                    className={`
-                      px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors duration-150
-                      ${
-                        targetRole === role
-                          ? "bg-zinc-700 border-zinc-500 text-white"
-                          : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
-                      }
-                    `}
-                  >
-                    {role}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              onClick={loadFirstQuestion}
-              disabled={loadingQuestion}
-              className="
-                inline-flex items-center gap-2 px-8 py-3.5 rounded-xl font-semibold text-sm
-                bg-white text-zinc-900
-                hover:bg-zinc-100 transition-colors duration-150
-                disabled:opacity-50 disabled:cursor-not-allowed
-              "
-            >
-              {loadingQuestion ? (
-                <>
-                  <Spinner />
-                  Loading Question…
-                </>
-              ) : (
-                "Start Interview"
-              )}
-            </button>
-          </div>
-        )}
-
-        {/* ── Active interview UI ──────────────────────────────────────── */}
         {interviewStarted && (
           <div className="flex flex-col gap-5">
 

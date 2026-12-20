@@ -10,6 +10,9 @@ from app.database.database import get_db
 from app.models.resume import Resume
 from app.ai.resume_analyzer import analyze_resume_text
 from app.models.resume_analysis import ResumeAnalysis
+from app.utils.job_match import compare
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from typing import Annotated
 
 router=APIRouter(
     prefix="/resume",
@@ -37,15 +40,19 @@ def upload_resume(file: UploadFile = File(...), current_user: User = Depends(get
             detail="File too large. Maximum allowed size is 5 MB."
         )
 
-    pdf_document = fitz.open(
-        stream=pdf_bytes,
-        filetype="pdf"
-    )    
-    
-    extracted_text = ""
-
-    for page in pdf_document:
-        extracted_text += page.get_text()
+    try:
+        with fitz.open(stream=pdf_bytes, filetype="pdf") as document:
+            if not document.is_pdf or document.needs_pass or len(document) > 20:
+                raise HTTPException(422, "Use an unlocked PDF with at most 20 pages")
+            extracted_text = ""
+            for page in document:
+                extracted_text += page.get_text()
+                if len(extracted_text) > 50000:
+                    raise HTTPException(413, "Resume text exceeds 50000 characters")
+    except (fitz.FileDataError, RuntimeError, ValueError):
+        raise HTTPException(422, "Invalid PDF") from None
+    if not extracted_text.strip():
+        raise HTTPException(422, "No readable text in PDF")
 
     resume = Resume(
         user_id=current_user.id,
@@ -132,3 +139,22 @@ def get_latest_analysis(current_user:User=Depends(get_current_user),db:Session=D
         "score": analysis.score,
         "created_at": analysis.created_at
         }
+
+
+class JobMatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    description: str = Field(min_length=1, max_length=15000)
+    extra_skills: list[Annotated[str, StringConstraints(min_length=1, max_length=60)]] = Field(
+        default_factory=list, max_length=20
+    )
+
+
+@router.post("/job-match")
+def match_job(body: JobMatchRequest, current_user: User = Depends(get_current_user),
+              db: Session = Depends(get_db)):
+    resume = (db.query(Resume).filter_by(user_id=current_user.id)
+              .order_by(Resume.id.desc()).first())
+    if not resume or not (resume.resume_text or "").strip():
+        raise HTTPException(404, "Upload a resume with readable text to compare this job.")
+    return {"filename": resume.filename,
+            **compare(body.description, resume.resume_text, body.extra_skills)}

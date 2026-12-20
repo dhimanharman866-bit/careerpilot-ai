@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
+import JobMatch from "./pages/JobMatch";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
@@ -17,6 +18,7 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/job-match" element={<DashboardLayout><JobMatch /></DashboardLayout>} />
         <Route path="/" element={<Navigate to="/login" replace />} />
         <Route
           path="/login"

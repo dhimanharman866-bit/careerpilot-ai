@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 import os
 import sys
+import hmac
 
 from fastapi import HTTPException
 from jose import jwt, JWTError
@@ -18,6 +19,10 @@ if not SECRET_KEY:
 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
+
+
+def password_version(password_hash: str) -> str:
+    return hmac.digest(SECRET_KEY.encode(), password_hash.encode(), "sha256").hex()
 
 
 def create_access_token(data: dict) -> str:

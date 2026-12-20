@@ -1,15 +1,17 @@
-from fastapi import Depends, HTTPException
+from app.dependencies.limits import check_limit
+from fastapi import Request, Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.database.database import get_db
 from app.models.user import User
-from app.utils.jwt import verify_access_token
+from app.utils.jwt import verify_access_token, password_version
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 
 def get_current_user(
+    request: Request,
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db)
 ) -> User:
@@ -32,4 +34,14 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    return user
+    if payload.get("version") != password_version(user.password):
+        raise HTTPException(401, "Session expired")
+    from routers.recovery import enabled, Mailbox
+    if enabled():
+        mailbox = db.get(Mailbox, user.id)
+        if not mailbox or mailbox.verified_email != user.email:
+            raise HTTPException(401, "Email verification required")
+    if request.method == "POST" or request.url.path.startswith(("/interview/report/", "/placement")):
+        check_limit(("user", user.id), 20)
+        check_limit(("hour", user.id), 100, 3600)
+    return user

@@ -1,3 +1,4 @@
+import RecordingSetup from "../components/RecordingSetup";
 import { useState, useRef, useEffect } from "react";
 import api from "../services/api";
 
@@ -27,7 +28,6 @@ function scoreRingColor(score) {
 // ─────────────────────────────────────────────────────────────────────────
 export default function VideoInterview() {
   // ── Session state ────────────────────────────────────────────────────────
-  const [sessionId,        setSessionId]        = useState(null);
   const [question,         setQuestion]         = useState("");
   const [questionId,       setQuestionId]       = useState(null);
   const [difficulty,       setDifficulty]       = useState("");
@@ -66,6 +66,15 @@ export default function VideoInterview() {
   const [previewUrl, setPreviewUrl] = useState("");
 
   // cleanup object URL on unmount
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
   useEffect(() => {
     return () => { if (previewUrl) URL.revokeObjectURL(previewUrl); };
   }, [previewUrl]);
@@ -73,7 +82,6 @@ export default function VideoInterview() {
   // timer
   useEffect(() => {
     if (recordingStage === "recording") {
-      setElapsed(0);
       timerRef.current = setInterval(() => setElapsed((s) => s + 1), 1000);
     } else {
       clearInterval(timerRef.current);
@@ -103,17 +111,12 @@ export default function VideoInterview() {
   const loadFirstQuestion = async () => {
     setLoadingQuestion(true);
     setError("");
-    const token = localStorage.getItem("token");
     try {
-      const { data: aData } = await api.get("/resume/latest-analysis", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const { data: aData } = await api.get("/resume/latest-analysis");
       const { data: iData } = await api.post(
         `/interview/generate-question/${aData.analysis_id}`,
-        { target_role: targetRole.trim() || "Software Engineer", adaptive: true },
-        { headers: { Authorization: `Bearer ${token}` } }
+        { target_role: targetRole.trim() || "Software Engineer", adaptive: true }
       );
-      setSessionId(iData.session_id);
       setQuestionId(iData.question_id);
       setQuestion(iData.question);
       setDifficulty(iData.difficulty ?? "medium");
@@ -139,7 +142,12 @@ export default function VideoInterview() {
     chunksRef.current = [];
 
     try {
+      if (!window.confirm("Record up to 3 minutes (50 MiB). Audio goes to Groq for transcription and grading. Your transcript and feedback are saved. Continue?")) return;
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      if (!mounted.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
       if (liveVideoRef.current) {
         liveVideoRef.current.srcObject = stream;
@@ -162,9 +170,15 @@ export default function VideoInterview() {
         setRecordingStage("preview");
       };
 
+      setElapsed(0);
       recorder.start(250);
+      const cutoff = setTimeout(() => {
+        if (recorder.state === "recording") stopRecording();
+      }, 179000);
+      recorder.addEventListener("stop", () => clearTimeout(cutoff), { once: true });
       setRecordingStage("recording");
     } catch {
+      releaseStream();
       setError("Camera or microphone access was denied. Please allow access in your browser and try again.");
     }
   };
@@ -182,14 +196,12 @@ export default function VideoInterview() {
     if (!videoBlobRef.current || !questionId) return;
     setLoadingAnswer(true);
     setError("");
-    const token = localStorage.getItem("token");
     const formData = new FormData();
     formData.append("video_file", videoBlobRef.current, "answer.webm");
     try {
       const { data: d } = await api.post(
         `/interview/adaptive-video-answer?question_id=${questionId}`,
-        formData,
-        { headers: { Authorization: `Bearer ${token}`, "Content-Type": "multipart/form-data" } }
+        formData
       );
       setTranscript(d.transcript);
       setScore(d.score);
@@ -224,7 +236,7 @@ export default function VideoInterview() {
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-zinc-950 text-white">
-      <div className="max-w-7xl mx-auto px-4 py-8 flex flex-col gap-6">
+      <div className={`mx-auto px-4 py-8 flex flex-col gap-6 ${interviewStarted ? "max-w-7xl" : "max-w-2xl"}`}>
 
         {/* ── Page header ─────────────────────────────────────────────── */}
         <div className="flex items-center justify-between gap-4">
@@ -263,67 +275,9 @@ export default function VideoInterview() {
         )}
 
         {/* ── Pre-interview setup ──────────────────────────────────────── */}
-        {!interviewStarted && (
-          <div className="max-w-lg mx-auto w-full flex flex-col gap-6 py-6">
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl px-6 py-6 flex flex-col gap-5">
-              <div>
-                <p className="text-xs text-zinc-500 uppercase tracking-widest font-semibold mb-1">
-                  Target Role
-                </p>
-                <input
-                  id="target-role-video"
-                  type="text"
-                  value={targetRole}
-                  onChange={(e) => setTargetRole(e.target.value)}
-                  placeholder="e.g. ML Engineer, Frontend Developer…"
-                  className="
-                    w-full bg-zinc-950 border border-zinc-800 rounded-xl
-                    px-4 py-3 text-sm text-white placeholder-zinc-600
-                    focus:outline-none focus:border-zinc-600 transition-colors duration-150
-                  "
-                />
-                <div className="flex flex-wrap gap-2 mt-3">
-                  {["ML Engineer", "Frontend Developer", "Backend Engineer", "Full Stack", "Data Scientist", "Product Manager"].map((role) => (
-                    <button
-                      key={role}
-                      type="button"
-                      onClick={() => setTargetRole(role)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors duration-150
-                        ${targetRole === role
-                          ? "bg-zinc-700 border-zinc-600 text-white"
-                          : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200"
-                        }`}
-                    >
-                      {role}
-                    </button>
-                  ))}
-                </div>
-              </div>
+        {!interviewStarted && <RecordingSetup video role={targetRole} setRole={setTargetRole}
+          start={loadFirstQuestion} busy={loadingQuestion} />}
 
-              <div className="border-t border-zinc-800 pt-5">
-                <p className="text-xs text-zinc-500 leading-relaxed mb-4">
-                  Your camera and microphone will open when you start.
-                  Recording begins immediately — answer naturally, then click Stop.
-                </p>
-                <button
-                  onClick={loadFirstQuestion}
-                  disabled={loadingQuestion}
-                  className="
-                    w-full flex items-center justify-center gap-2
-                    py-3 rounded-xl font-semibold text-sm
-                    bg-white text-zinc-900 hover:bg-zinc-100
-                    transition-colors duration-150
-                    disabled:opacity-50 disabled:cursor-not-allowed
-                  "
-                >
-                  {loadingQuestion ? <><Spinner /> Generating question…</> : "Start Interview"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ── Active interview: side-by-side layout ────────────────────── */}
         {interviewStarted && (
           <div className="flex flex-col gap-5">
 

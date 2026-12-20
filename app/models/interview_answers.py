@@ -25,7 +25,7 @@ class InterviewAnswer(Base):
 
     question_id = Column(
         Integer,
-        ForeignKey("interview_questions.id")
+        ForeignKey("interview_questions.id"), unique=True
     )
 
     answer = Column(
