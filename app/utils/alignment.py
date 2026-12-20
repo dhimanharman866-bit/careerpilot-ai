@@ -6,7 +6,7 @@ from app.utils.job_match import CATALOG, pattern
 
 WEIGHTS = {"required": 40, "preferred": 10, "experience": 20,
            "responsibilities": 20, "education": 10}
-THRESHOLD = 0.42
+THRESHOLD = 0.41
 NEGATION = re.compile(r"\b(?:no|never|without|not|lack of|unfamiliar with)\b", re.I)
 RELATED = [
     ("PostgreSQL", "MySQL", "SQLite", "Oracle"),
@@ -39,7 +39,12 @@ def evaluate(job, text):
     work = sorted(work, key=lambda pair: pair[0] == "other")
     passages_for_model = work[:160]
     tasks = list(dict.fromkeys(job.responsibilities))
-    matrix = similarities(tasks, [line for _, line in passages_for_model])
+    unresolved = []
+    for task in tasks:
+        rx = pattern([task])
+        if not any(rx.search(line) for _, line in work):
+            unresolved.append(task)
+    matrix = similarities(unresolved, [line for _, line in passages_for_model]) if unresolved and work else None
     rows = []
     seen = set()
     for category in WEIGHTS:
@@ -74,7 +79,7 @@ def evaluate(job, text):
                 else:
                     status = "unknown"
             elif category == "responsibilities" and matrix is not None:
-                scores = matrix[tasks.index(term)]
+                scores = matrix[unresolved.index(term)]
                 index = int(scores.argmax())
                 similarity = round(float(scores[index]), 3)
                 if similarity >= THRESHOLD:
@@ -100,5 +105,5 @@ def evaluate(job, text):
                 evidence=rows, model=MODEL if matrix is not None else None,
                 revision=REVISION if matrix is not None else None,
                 truncated=len(work) > len(passages_for_model),
-                fallback=bool(tasks and work and matrix is None), version="alignment-1",
+                fallback=bool(unresolved and work and matrix is None), version="alignment-2",
                 resume_sections={k: len(v) for k, v in groups.items()})

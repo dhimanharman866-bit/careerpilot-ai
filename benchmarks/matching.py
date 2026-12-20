@@ -1,6 +1,7 @@
-from sentence_transformers import SentenceTransformer
-import torch
-torch.set_num_threads(2)
+from time import perf_counter
+import psutil
+from app.ai.semantic import similarities
+
 pairs = [
     ("Build REST APIs", "Developed RESTful web services for payments", True),
     ("Deploy applications on cloud infrastructure", "Deployed services to AWS using Terraform", True),
@@ -11,12 +12,15 @@ pairs = [
     ("Develop web applications", "Developed a sales plan", False),
     ("Manage engineering teams", "Studied mechanical engineering", False),
 ]
-for name in ["sentence-transformers/all-MiniLM-L6-v2","BAAI/bge-small-en-v1.5"]:
-    model = SentenceTransformer(name, local_files_only=True, device="cpu")
-    vectors = model.encode([t for pair in pairs for t in pair[:2]], normalize_embeddings=True)
-    sims = (vectors[::2] * vectors[1::2]).sum(axis=1)
-    threshold = 0.42 if "MiniLM" in name else 0.70
-    print(name, sims.round(3), flush=True)
-    errors = [pair for pair, score in zip(pairs, sims) if (score >= threshold) != pair[2]]
-    print(f"Threshold {threshold} | errors {len(errors)} of {len(pairs)}", errors)
 
+queries, passages, labels = zip(*pairs)
+for run in ("cold", "cached"):
+    start = perf_counter()
+    scores = similarities(queries, passages)
+    if scores is None:
+        raise SystemExit("No semantic result. Run python -m app.ai.semantic first.")
+    proc = psutil.Process().memory_info()
+    print(run, round(perf_counter()-start, 4), "seconds", proc.rss/1048576, "MiB RSS",
+          getattr(proc, "peak_wset", 0)/1048576 or "unknown", "MiB peak")
+    print(scores.diagonal().round(3))
+    assert list(scores.diagonal().round(3) >= 0.41) == list(labels)

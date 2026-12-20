@@ -64,3 +64,13 @@ Browser verification exposed duplicate weighting when a responsibility also intr
 ## Allow the CareerPilot production frontend
 
 The Render API rejected login preflights from the production Vercel alias. Allow https://careerpilot-ai-ashen-six.vercel.app explicitly alongside comma-separated FRONTEND_URL entries. Keep localhost as the development default and reject unrelated Vercel deployments. Update the alias if the production domain changes.
+
+## Alignment v2 on memory-constrained workers
+
+A Render restart coincided with a failed comparison. Memory exhaustion remains unconfirmed. Replace PyTorch and Sentence Transformers at runtime with checksum-verified INT8 MiniLM, ONNX Runtime and the matching tokenizer. Use one CPU inference thread and skip explicit responsibilities. On Render, allow first-use provisioning unless MINILM_DOWNLOAD=0. Prefer provisioning at build time.
+
+Dynamic quantization changed one pair from 0.423 in a batch to 0.414 alone. Encode unpadded passages individually for reproducible caching and use a provisional 0.41 threshold instead of 0.42. All eight calibration examples retained their labels. Test independent data before claiming equivalent quality.
+
+Cache up to 512 hashed text keys and vectors in process memory across requests. A busy encoder, failure or 12-second wait returns flagged lexical results. Timed-out native work retains the slot until completion. The frontend waits up to 30 seconds for the comparison. Log timing and RSS without candidate text.
+
+Local Windows matching-only measurements on eight pairs showed peak working set decreasing from 464 to 95 MiB. A separate 30 by 160 synthetic comparison took 5.97 seconds. Render performance and total API memory require deployment measurements.

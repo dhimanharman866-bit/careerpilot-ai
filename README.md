@@ -34,7 +34,7 @@ In this session, Maya’s report recommends practicing OAuth2 and FastAPI securi
 
 - **Interface** — React, Vite, React Router, and Axios.
 - **API and storage** — FastAPI and SQLAlchemy with SQLite for local development or PostgreSQL via `DATABASE_URL`.
-- **Matching** — PyMuPDF extracts resume text. Detailed matching combines explicit evidence with local Sentence Transformers embeddings from `all-MiniLM-L6-v2`. No separate vector database is required.
+- **Matching** — PyMuPDF extracts resume text. Detailed matching combines explicit evidence with local INT8 MiniLM embeddings via ONNX Runtime from `all-MiniLM-L6-v2`. No separate vector database is required.
 - **AI services** — Groq handles interview generation, evaluation, and Whisper transcription. Job description parsing runs locally by default, with optional Groq extraction.
 
 ## Run locally

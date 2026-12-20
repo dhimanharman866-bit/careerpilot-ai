@@ -65,6 +65,7 @@ export default function Alignment({ description, onEdit }) {
 
   async function submit(event) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError("");
     setMissing(false);
@@ -79,13 +80,15 @@ export default function Alignment({ description, onEdit }) {
         for (const key of Object.keys(labels)) {
           requirements[key] = draft[key].split("\n").map(x => x.trim()).filter(Boolean);
         }
-        const { data } = await api.post("/jobs/match", { description, requirements });
+        const { data } = await api.post("/jobs/match", { description, requirements }, { timeout: 30000 });
         setReport(data);
         requestAnimationFrame(() => document.querySelector(".alignment-report")?.scrollIntoView({block:"start"}));
       }
     } catch (err) {
       const detail = err.response?.data?.detail;
-      setError(typeof detail === "string" ? detail : "Could not process this posting. Try again.");
+      if (err.code === "ECONNABORTED") setError("Comparison timed out. Your draft is saved on this page. Try again.");
+      else if (draft && (!err.response || err.response.status >= 500)) setError("Matching service unavailable. Retry shortly or use Keyword check.");
+      else setError(typeof detail === "string" ? detail : "Could not process this posting. Try again.");
       setMissing(err.response?.status === 404);
     } finally {
       setBusy(false);
@@ -112,14 +115,14 @@ export default function Alignment({ description, onEdit }) {
             </label>)}
         </>}
         <button className="primary" disabled={busy || !description.trim()}>
-          {busy ? "Working…" : draft ? "Compare resume" : "Extract requirements"}<ArrowRight size={17}/>
+          {busy ? draft ? "Comparing resume…" : "Extracting requirements…" : draft ? "Compare resume" : "Extract requirements"}<ArrowRight size={17}/>
         </button>
       </fieldset>
       {error && <div className="notice" role="alert">{error} {missing && <Link to="/resume-upload">Upload resume</Link>}</div>}
     </form>
     {report ? <Report report={report} title={draft.title}/> :
       <section className="match-results waiting" role="status"><FileSearch size={36}/>
-        <h2>{busy ? "Processing…" : draft ? "Check the extracted details" : "Compare your experience"}</h2>
+        <h2>{busy ? draft ? "Checking resume evidence…" : "Reading job description…" : draft ? "Check the extracted details" : "Compare your experience"}</h2>
         <p>{draft ? "Edit the requirements and choose Compare resume to see scores and supporting evidence." :
           "Review required and preferred skills, then compare your projects and experience with the role. Your resume stays on the backend during matching."}</p>
       </section>}
