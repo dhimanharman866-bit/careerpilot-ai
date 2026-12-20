@@ -74,3 +74,7 @@ Dynamic quantization changed one pair from 0.423 in a batch to 0.414 alone. Enco
 Cache up to 512 hashed text keys and vectors in process memory across requests. A busy encoder, failure or 12-second wait returns flagged lexical results. Timed-out native work retains the slot until completion. The frontend waits up to 30 seconds for the comparison. Log timing and RSS without candidate text.
 
 Local Windows matching-only measurements on eight pairs showed peak working set decreasing from 464 to 95 MiB. A separate 30 by 160 synthetic comparison took 5.97 seconds. Render performance and total API memory require deployment measurements.
+
+## Python 3.14 deployment compatibility
+
+Render rejected the ONNX Runtime 1.23.2 pin. Use ONNX Runtime 1.24.4 and NumPy 2.4.3 on Python 3.14, keeping existing versions on older interpreters. Linux x86-64 wheel resolution passed on Python 3.10, 3.12, 3.13 and 3.14. The isolated Windows Python 3.14 MiniLM benchmark retained all eight classifications.
